@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/chromedp/chromedp"
 )
@@ -28,6 +29,8 @@ func (b *Browser) Navigate(url string) error {
 	)
 }
 
+
+// Screenshot captures a screenshot of the current page and returns the image bytes.
 func (b *Browser) Screenshot() ([]byte, error) {
 	// Implement the logic to capture a screenshot using chromedp or any other method.
 	// For example, you can use chromedp to navigate to a page and capture a screenshot.
@@ -46,6 +49,7 @@ func (b *Browser) Click(target string, x, y float64) error {
 	// Implement the logic to click on an element using chromedp or any other method.
 	// For example, you can use chromedp to click on an element at a specific position.
 	// Return any error encountered.
+	// fmt.Println("Clicking on target:", target, "at position:", x, y)
 	err := chromedp.Run(b.ctx, chromedp.MouseClickXY(x, y))
 	if err != nil {
 		return err
@@ -54,15 +58,40 @@ func (b *Browser) Click(target string, x, y float64) error {
 	return nil
 }
 
-func (b *Browser) TypeText(target, value string) error {
+func (b *Browser) TypeText(target string, userCredentials map[string]string) error {
 	// Implement the logic to type text into an input field using chromedp or any other method.
 	// For example, you can use chromedp to type text into an input field.
 	// Return any error encountered.
-	err := chromedp.Run(b.ctx, chromedp.SendKeys(target, value))
-	if err != nil {
-		return err
+	// value = "dummyUser"
+	input, ok := userCredentials[target]
+	if !ok {
+		return fmt.Errorf("unknown input name: %s", target)
 	}
-	return nil
+
+	return chromedp.Run(b.ctx, chromedp.KeyEvent(input))
+}
+
+func (b *Browser) Read(target string) (string, error) {
+	// Implement the logic to read the value of an input field using chromedp or any other method.
+	// For example, you can use chromedp to read the value of an input field.
+	// Return the value and any error encountered.
+	var value string
+	err := chromedp.Run(b.ctx, chromedp.Value(target, &value))
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+func (b *Browser) GetCurrentURL() (string, error) {
+	// Implement the logic to get the current URL using chromedp or any other method.
+	// For example, you can use chromedp to get the current URL.
+	var currentURL string
+	err := chromedp.Run(b.ctx, chromedp.Location(&currentURL))
+	if err != nil {
+		return "", err
+	}
+	return currentURL, nil
 }
 
 func (b *Browser) Close() {

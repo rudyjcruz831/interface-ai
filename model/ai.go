@@ -32,7 +32,7 @@ type AIReslut struct {
 	Text    string
 }
 
-func NewAI() (*AI, error) {
+func NewAI(inputName []string) (*AI, error) {
 	open_ai_key := os.Getenv("OPENAI_API_KEY")
 	if open_ai_key == "" {
 		fmt.Println("OPENAI_API_KEY environment variable is not set")
@@ -40,6 +40,7 @@ func NewAI() (*AI, error) {
 	}
 	client := openai.NewClient()
 
+	// Define the parameters for the tools that the AI can use.
 	readParameters := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -52,6 +53,7 @@ func NewAI() (*AI, error) {
 		"additionalProperties": false,
 	}
 
+	// Define the parameters for the click tool.
 	clickParameters := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -72,32 +74,39 @@ func NewAI() (*AI, error) {
 		"additionalProperties": false,
 	}
 
+	// Define the parameters for the type tool.
 	typeParameters := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"value": map[string]any{
+			"target": map[string]any{
 				"type":        "string",
-				"description": "The text to type into the target.",
+				"enum":        inputName,
+				"description": "The name of the supplied input to type into the currently focused field.",
 			},
 		},
-		"required":             []string{"target", "value"},
+		"required":             []string{"target"},
 		"additionalProperties": false,
 	}
 
+	// Create the tools for the AI to use.
 	readTool := responses.ToolParamOfFunction("read", readParameters, true)
 	clickTool := responses.ToolParamOfFunction("click", clickParameters, true)
 	typeTool := responses.ToolParamOfFunction("type", typeParameters, true)
 
+	// Set descriptions for the tools to provide context to the AI.
 	readTool.OfFunction.Description = openai.String(
 		"Request a read of a field in the current observation.",
 	)
+	// Set descriptions for the tools to provide context to the AI.
 	clickTool.OfFunction.Description = openai.String(
 		"Request a click on a target in the current observation.",
 	)
+	// Set descriptions for the tools to provide context to the AI.
 	typeTool.OfFunction.Description = openai.String(
 		"Enter text into the current focused input",
 	)
-
+	
+	// Combine the tools into a single slice to be used by the AI.
 	tools := []responses.ToolUnionParam{readTool, clickTool, typeTool}
 	return &AI{
 		Client: client,
@@ -113,15 +122,21 @@ func NewAI() (*AI, error) {
 // 	fmt.Printf("Target: %s, Value: %s\n", target, value)
 // }
 
-func (ai *AI) GetActions(ctx context.Context, imageURL string, goal string) (AIReslut, error) {
+func (ai *AI) GetActions(ctx context.Context,
+	imageURL string, goal string, previousResult string) (AIReslut, error) {
 
 	prompt := fmt.Sprintf(`
 		Goal: %s
 
+		Previous execution report: %s
+
 		Examine the current screenshot.
-		Choose the next action toward the goal using the provided tools.
+		When another action is needed, request exactly one action through a provided tool.
+		Do not describe an action for the user to perform.
 		If the goal is already achieved, report that.
-	`, goal)
+		The backend supplies values for the input names listed in the type tool.
+		To enter a value, call the type tool with target set to the appropriate input name.
+	`, goal, previousResult)
 
 	resp, err := ai.Client.Responses.New(ctx, responses.ResponseNewParams{
 		Model: "gpt-6-astra",
@@ -143,11 +158,11 @@ func (ai *AI) GetActions(ctx context.Context, imageURL string, goal string) (AIR
 		},
 		Tools: ai.Tools,
 	})
-
 	if err != nil {
 		return AIReslut{}, err
 	}
 
+	// Initialize the result with the text output from the AI response.
 	result := AIReslut{
 		Text: resp.OutputText(),
 	}
